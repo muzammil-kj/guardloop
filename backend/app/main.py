@@ -19,6 +19,7 @@ from app.api.me import router as me_router
 from app.api.audit import router as audit_router
 from app.api.quality import router as quality_router
 from app.api.killswitch import router as killswitch_router
+from app.api.judge_usage import router as judge_usage_router
 
 app = FastAPI(title="Guardloop API")
 
@@ -61,3 +62,4 @@ app.include_router(me_router)
 app.include_router(audit_router)
 app.include_router(quality_router)
 app.include_router(killswitch_router)
+app.include_router(judge_usage_router)

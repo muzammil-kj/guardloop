@@ -45,6 +45,8 @@ class JudgeResult:
     verdict: str
     score: float
     reason: str
+    prompt_tokens: int = 0
+    output_tokens: int = 0
 
 
 def _clean(value) -> str:
@@ -143,4 +145,11 @@ def judge_event(event: dict) -> JudgeResult:
     except (ValueError, KeyError, IndexError, TypeError):
         raise JudgeError("The judge model returned no usable content.") from None
 
-    return parse_verdict_text(text)
+    result = parse_verdict_text(text)
+    usage = payload.get("usageMetadata") or {}
+    result.prompt_tokens = int(usage.get("promptTokenCount") or 0)
+    result.output_tokens = (
+        int(usage.get("candidatesTokenCount") or 0)
+        + int(usage.get("thoughtsTokenCount") or 0)
+    )
+    return result
