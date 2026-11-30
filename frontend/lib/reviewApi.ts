@@ -157,3 +157,23 @@ export const setKillSwitch = (agentName: string, killed: boolean, reason: string
     method: "PUT",
     body: JSON.stringify({ killed, reason }),
   });
+
+  
+export interface JudgeUsage {
+  prompt_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  calls: number;
+  estimated_cost_usd: number | null;
+  daily_token_limit: number | null;
+  remaining_tokens: number | null;
+  judge_configured: boolean;
+}
+
+export const getJudgeUsage = () => call<JudgeUsage>("/judge/usage");
+
+export const setJudgeDailyLimit = (limit: number | null) =>
+  call("/judge/daily-limit", {
+    method: "PUT",
+    body: JSON.stringify({ daily_token_limit: limit }),
+  });

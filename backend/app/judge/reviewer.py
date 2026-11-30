@@ -3,6 +3,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from app.judge.gemini import JudgeError, JudgeRateLimited, judge_event
+from app.judge.usage import daily_limit, record_usage, usage_today, within_limit
 
 logger = logging.getLogger("guardloop.judge")
 
@@ -50,8 +51,6 @@ def _claim(supabase, event_id: int) -> bool:
 
 
 def _flag_for_humans(supabase, row: dict, reason: str) -> None:
-    # An auto-approved event has no escalation row, so any existing one means
-    # an earlier pass already flagged it. Checking keeps this idempotent.
     existing = (
         supabase.table("escalations").select("id").eq("event_id", row["id"]).execute()
     )
@@ -66,6 +65,21 @@ def _flag_for_humans(supabase, row: dict, reason: str) -> None:
     }).execute()
 
 
+def _budget_state(supabase, organization_id, cache: dict) -> dict:
+    """Today's used tokens and the limit for one organization, read once per pass.
+    If it can't be read, judging continues and the error is logged (fail open)."""
+    if organization_id not in cache:
+        try:
+            used = usage_today(supabase, organization_id)["total_tokens"]
+            limit = daily_limit(supabase, organization_id)
+        except Exception as exc:
+            logger.error("Judge daily cap unreadable for org %s; judging continues: %s",
+                         organization_id, type(exc).__name__)
+            used, limit = 0, None
+        cache[organization_id] = {"used": used, "limit": limit}
+    return cache[organization_id]
+
+
 def review_pending(
     supabase,
     *,
@@ -75,10 +89,9 @@ def review_pending(
     judge=judge_event,
 ) -> dict:
     """
-    Reviews up to `limit` sampled events (one organization, or all of them
-    when organization_id is None). Returns counts of what happened.
-    Plain `def`, not async: it makes slow network calls, and FastAPI runs
-    plain handlers in a thread pool instead of blocking the event loop.
+    Reviews up to `limit` sampled events (one organization, or all when
+    organization_id is None). Events over an organization's daily token cap
+    stay pending until the cap resets.
     """
     stats = {
         "reviewed": 0,
@@ -86,10 +99,12 @@ def review_pending(
         "skipped": 0,
         "failed": 0,
         "retry_later": 0,
+        "capped": 0,
         "deferred": 0,
         "rate_limited": False,
-        "last_error": None,  # newest model error this pass, so the UI can show why
+        "last_error": None,
     }
+    budget_cache: dict = {}
 
     _release_stale_claims(supabase, organization_id)
 
@@ -105,7 +120,7 @@ def review_pending(
             break
 
         if not _claim(supabase, row["id"]):
-            continue  # another pass took it
+            continue
 
         attempts = (row.get("judge_attempts") or 0) + 1
 
@@ -117,10 +132,18 @@ def review_pending(
             stats["skipped"] += 1
             continue
 
+        state = _budget_state(supabase, row["organization_id"], budget_cache)
+        if not within_limit(state["used"], state["limit"]):
+            supabase.table("agent_events").update({
+                "judge_status": "pending",
+                "judge_claimed_at": None,
+            }).eq("id", row["id"]).execute()
+            stats["capped"] += 1
+            continue
+
         try:
             result = judge(row)
         except JudgeRateLimited:
-            # Not this event's fault: put it back untouched and stop the batch.
             supabase.table("agent_events").update({
                 "judge_status": "pending",
                 "judge_claimed_at": None,
@@ -142,8 +165,6 @@ def review_pending(
             stats["failed" if exhausted else "retry_later"] += 1
             continue
 
-        # Flag first, then record the verdict: if recording fails the event
-        # is retried, and _flag_for_humans won't create a second escalation.
         if result.verdict == "disagree":
             _flag_for_humans(supabase, row, result.reason)
             stats["flagged"] += 1
@@ -158,5 +179,13 @@ def review_pending(
             "judge_attempts": attempts,
         }).eq("id", row["id"]).execute()
         stats["reviewed"] += 1
+
+        tokens_in = getattr(result, "prompt_tokens", 0) or 0
+        tokens_out = getattr(result, "output_tokens", 0) or 0
+        state["used"] += tokens_in + tokens_out
+        try:
+            record_usage(supabase, row["organization_id"], tokens_in, tokens_out)
+        except Exception as exc:
+            logger.error("Could not record judge usage: %s", type(exc).__name__)
 
     return stats
