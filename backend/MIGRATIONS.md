@@ -14,4 +14,6 @@ Run each file once in Supabase's SQL Editor, in this order. Every file is safe t
 | 7 | `PRIORITY3_MIGRATION.sql` | Escalation sources, agent versions |
 | 8 | `PHASE10_MIGRATION.sql` | Agent kill switch |
 | 9 | `PHASE10C_MIGRATION.sql` | Judge daily token cap and usage |
+| 10 | `PHASE11_MIGRATION.sql` | Strict compliance mode (atomic audited changes) |
+
 Phase 6 (CI and Docker) and Phase 9 (rate limiting) have no database changes.

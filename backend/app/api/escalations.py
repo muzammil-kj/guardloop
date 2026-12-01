@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.audit import record_audit
+from app.audit_strict import actor_fields, is_strict, run_strict
 from app.auth.actors import get_actor, require_role
 from app.db.supabase_client import get_supabase
 from app.models import AssignEscalation, ResolveEscalation
@@ -25,11 +26,20 @@ async def list_escalations(status: str = "pending", actor: dict = Depends(get_ac
 async def resolve_escalation(
     escalation_id: int, resolution: ResolveEscalation, actor: dict = Depends(get_actor)
 ):
-    """Signed-in reviewers are recorded by their name. The body's resolved_by is only
-    used for service API keys, which have no user identity."""
     require_role(actor, "reviewer")
     supabase = get_supabase()
     resolved_by = actor["actor_name"] if actor["actor_type"] == "user" else resolution.resolved_by
+
+    if is_strict(actor):
+        _, kind = actor_fields(actor)
+        return run_strict(supabase, "resolve_escalation_audited", {
+            "p_org": actor["id"],
+            "p_escalation_id": escalation_id,
+            "p_status": resolution.status,
+            "p_resolved_by": resolved_by,
+            "p_note": resolution.resolution_note,
+            "p_actor_type": kind,
+        })
 
     result = (
         supabase.table("escalations")
@@ -47,18 +57,21 @@ async def resolve_escalation(
         raise HTTPException(status_code=404, detail="Escalation not found")
 
     record_audit(
-        supabase, {**actor, "actor_name": resolved_by}, f"escalation.{resolution.status}",
-        "escalation", escalation_id,
-        {"status": resolution.status, "note": resolution.resolution_note},
+        supabase,
+        {**actor, "actor_name": resolved_by},
+        f"escalation.{resolution.status}",
+        "escalation",
+        escalation_id,
+        {
+            "status": resolution.status,
+            "note": resolution.resolution_note,
+        },
     )
-    return result.data[0]
-
 
 @router.patch("/escalations/{escalation_id}/assign")
 async def assign_escalation(
     escalation_id: int, payload: AssignEscalation, actor: dict = Depends(get_actor)
 ):
-    """Assigns a review to a member of this organization. Send null to unassign."""
     require_role(actor, "reviewer")
     supabase = get_supabase()
 
@@ -72,6 +85,16 @@ async def assign_escalation(
         )
         if not members:
             raise HTTPException(status_code=400, detail="That person is not a member of this organization.")
+
+    if is_strict(actor):
+        name, kind = actor_fields(actor)
+        return run_strict(supabase, "assign_escalation_audited", {
+            "p_org": actor["id"],
+            "p_escalation_id": escalation_id,
+            "p_assignee": assignee,
+            "p_actor_name": name,
+            "p_actor_type": kind,
+        })
 
     result = (
         supabase.table("escalations")

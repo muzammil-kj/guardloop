@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.audit import record_audit
+from app.audit_strict import actor_fields, is_strict, run_strict
 from app.auth.actors import get_actor, require_role
 from app.db.supabase_client import get_supabase
 from app.models import MemberCreate, MemberInfo
 
 router = APIRouter(prefix="/members", tags=["members"])
+ROLES = {"owner", "reviewer", "viewer"}
 
 
 @router.get("", response_model=list[MemberInfo])
@@ -33,6 +35,17 @@ async def add_member(payload: MemberCreate, actor: dict = Depends(get_actor)):
     )
     if existing:
         raise HTTPException(status_code=409, detail="This person is already a member.")
+
+    if is_strict(actor):
+        name, kind = actor_fields(actor)
+        return run_strict(supabase, "add_membership_audited", {
+            "p_org": actor["id"],
+            "p_email": email,
+            "p_role": payload.role,
+            "p_display_name": payload.display_name,
+            "p_actor_name": name,
+            "p_actor_type": kind,
+        })
 
     result = supabase.table("memberships").insert({
         "organization_id": actor["id"],
@@ -66,6 +79,16 @@ async def remove_member(membership_id: int, actor: dict = Depends(get_actor)):
         )
         if len(owners) <= 1:
             raise HTTPException(status_code=400, detail="An organization must keep at least one owner.")
+
+    if is_strict(actor):
+        name, kind = actor_fields(actor)
+        run_strict(supabase, "remove_membership_audited", {
+            "p_org": actor["id"],
+            "p_membership_id": membership_id,
+            "p_actor_name": name,
+            "p_actor_type": kind,
+        })
+        return {"status": "removed"}
 
     supabase.table("memberships").delete().eq("id", membership_id).execute()
     record_audit(supabase, actor, "member.removed", "membership", membership_id, {"email": target["email"]})

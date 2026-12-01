@@ -167,6 +167,8 @@ Every route below except `/health`, `POST /organizations`, and the two `/interna
 | GET | `/quality/versions` | Escalation and disagreement rates per agent version |
 | GET | `/judge/usage` | Today's judge tokens, limit and estimated cost |
 | PUT | `/judge/daily-limit` | Set or remove the daily token limit (owner) |
+| GET | `/organizations/me/strict-audit` | Whether strict compliance mode is on |
+| PUT | `/organizations/me/strict-audit` | Turn strict compliance mode on or off (owner) |
 | GET | `/events` | Recent events |
 | GET | `/escalations` | Escalations, filter by `status` |
 | PATCH | `/escalations/{escalation_id}/resolve` | Approve, reject, or correct an escalation |
@@ -225,7 +227,7 @@ Deploys on Render wait for CI to pass. `main` is protected, so changes arrive th
 - **The judge is another LLM.** Its disagreement is a signal to look at, not ground truth. Its precision is measured only on cases a human reviewed (the flagged ones), so it can't show how many of its misses went unnoticed.
 - **Judge data leaves your infrastructure.** For each reviewed event, the agent name, event type, and input and output summaries are sent to Google's Gemini API. Enable it only when that is allowed. The settings page says so.
 - **Judge cap is in tokens, not dollars.** Each organization has a daily token limit (default 500,000). Dollar estimates appear only after you set the prices yourself, because prices change by region and date. If the usage table can't be read, judging continues and an error is logged, so the per-run limits still apply.
-- **Audit writes are best-effort.** A failed audit write is logged and doesn't block the action. Compliance customers will need a stricter mode.
+- **Audit writes are best-effort by default.** With Strict Compliance Mode on, escalation reviews, assignments, membership changes and kill-switch changes are saved together with their audit record, and fail if it can't be written. Policy, budget, API key, alert channel and judge changes are still best-effort.
 - **Reviewer sessions last about an hour.** After that, reviewers sign in again.
 - **Admin settings need the API key.** Reviewers can't change policies, budgets, alert channels or keys.
 - **Assignments don't notify the assignee yet.** Deadline alerts go to the organization's channels.

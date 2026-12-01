@@ -177,3 +177,11 @@ export const setJudgeDailyLimit = (limit: number | null) =>
     method: "PUT",
     body: JSON.stringify({ daily_token_limit: limit }),
   });
+
+export const getStrictAudit = () => call<{ enabled: boolean }>("/organizations/me/strict-audit");
+
+export const setStrictAudit = (enabled: boolean) =>
+  call<{ enabled: boolean }>("/organizations/me/strict-audit", {
+    method: "PUT",
+    body: JSON.stringify({ enabled }),
+  });
