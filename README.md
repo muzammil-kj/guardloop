@@ -51,7 +51,7 @@ flowchart LR
     API -->|"low confidence or hard-gated"| Q["Human review queue"]
     API -->|"sample of approved events"| J["LLM judge on Gemini"]
     J -->|"disagree"| Q
-    CRON["cron-job.org"] -->|"every 5 min, X-Internal-Secret"| API
+    CRON["Supabase pg_cron"] -->|"every 5 minutes, Vault secret"| API
     API -->|"queue and budget alerts"| CH["Discord and Slack webhooks"]
     DB -->|"Realtime, scoped token"| UI["Next.js dashboard on Vercel"]
     UI -->|"REST, API key"| API
@@ -121,7 +121,7 @@ Names only. Real values belong in `.env` and in your hosting provider's settings
 | `DEFAULT_CONFIDENCE_THRESHOLD` | no (0.75) | Used when an organization has no policy |
 | `CORS_ALLOWED_ORIGINS` | no | Comma-separated browser origins allowed to call the API. Defaults to the production dashboard and `localhost:3000`. |
 | `SUPABASE_JWT_SECRET` | for live updates | Signs the short-lived tokens the dashboard uses for Realtime |
-| `INTERNAL_CRON_SECRET` | for scheduled jobs | Shared secret your scheduler sends in `X-Internal-Secret` |
+| `INTERNAL_CRON_SECRET` | for scheduled jobs | Shared secret the Supabase scheduler sends in X-Internal-Secret. Also stored in Supabase Vault.|
 | `GEMINI_API_KEY` | for the judge | Model key for the judge. Leave unset to disable it. |
 | `JUDGE_MODEL` | no | Defaults to `gemini-3.5-flash-lite` |
 
@@ -233,7 +233,7 @@ Deploys on Render wait for CI to pass. `main` is protected, so changes arrive th
 - **Assignments don't notify the assignee yet.** Deadline alerts go to the organization's channels.
 - **Rate limits are per instance and in memory.** They reset when the server restarts and aren't shared across instances. This is fine on the free Render tier, which runs one instance.
 - **Free hosting.** Render sleeps when idle. The five-minute scheduled job keeps the service awake but isn't a guarantee of uptime.
-- **Scheduling depends on an external service** (cron-job.org).
+- **Scheduling runs inside Supabase.** The five-minute checks use pg_cron, so no third-party service is needed. The cron secret is stored in Supabase Vault. Any database role that can log in can read queued requests, so keep the cron secret separate from any other secret.
 - **Spend caps only stop agents that ask first.** Guardloop can't interrupt an agent that never calls `/permission` or the SDK's `can_act`.
 - **Budgets are set through the API only.** The dashboard doesn't have a budget editor yet.
 - **Masking is best-effort.** It catches common formats (emails, card numbers that pass the Luhn check, phone numbers, Pakistani CNIC, US SSN). Names, addresses and free-text personal details are not detected.

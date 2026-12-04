@@ -15,5 +15,5 @@ Run each file once in Supabase's SQL Editor, in this order. Every file is safe t
 | 8 | `PHASE10_MIGRATION.sql` | Agent kill switch |
 | 9 | `PHASE10C_MIGRATION.sql` | Judge daily token cap and usage |
 | 10 | `PHASE11_MIGRATION.sql` | Strict compliance mode (atomic audited changes) |
-
+| 11 | `PHASE12_MIGRATION.sql` | Scheduled checks and judge run inside Supabase (pg_cron) |
 Phase 6 (CI and Docker) and Phase 9 (rate limiting) have no database changes.
