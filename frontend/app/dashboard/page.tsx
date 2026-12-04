@@ -85,7 +85,7 @@ export default function DashboardPage() {
   }
 
   async function handleResolve(id: number, status: string) {
-    await resolveEscalation(id, { status, resolved_by: "demo@guardloop.ai" });
+    await resolveEscalation(id, { status, resolved_by: "Dashboard (API key)" });
     setEscalations((prev) => prev.filter((esc) => esc.id !== id));
   }
 
@@ -165,6 +165,10 @@ export default function DashboardPage() {
           </p>
         </div>
       </section>
+      <p className="text-xs text-slate-500 mb-4">
+        Decisions made here are recorded as "Dashboard (API key)". For a named review, use the{" "}
+        <Link href="/review" className="text-amber-400 hover:text-amber-300">Review queue</Link>.
+      </p>
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="border border-slate-800 rounded-lg p-5 bg-slate-900/40">
