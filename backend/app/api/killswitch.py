@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from app.audit import record_audit
+from app.audit_strict import actor_fields, is_strict, run_strict
 from app.auth.actors import get_actor, require_role
 from app.db.supabase_client import get_supabase
 from app.models import KillSwitchInfo, KillSwitchUpdate
@@ -26,6 +27,18 @@ async def set_kill_switch(agent_name: str, payload: KillSwitchUpdate, actor: dic
     require_role(actor, "owner")
     supabase = get_supabase()
     reason = payload.reason.strip() if (payload.killed and payload.reason) else None
+
+    if is_strict(actor):
+        name, kind = actor_fields(actor)
+        run_strict(supabase, "set_kill_switch_audited", {
+            "p_org": actor["id"],
+            "p_agent": agent_name,
+            "p_killed": payload.killed,
+            "p_reason": reason,
+            "p_actor_name": name,
+            "p_actor_type": kind,
+        })
+        return KillSwitchInfo(agent_name=agent_name, killed=payload.killed, reason=reason)
 
     supabase.table("agent_kill_switches").upsert({
         "organization_id": actor["id"],
