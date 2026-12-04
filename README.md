@@ -238,7 +238,7 @@ Deploys on Render wait for CI to pass. `main` is protected, so changes arrive th
 - **Budgets are set through the API only.** The dashboard doesn't have a budget editor yet.
 - **Masking is best-effort.** It catches common formats (emails, card numbers that pass the Luhn check, phone numbers, Pakistani CNIC, US SSN). Names, addresses and free-text personal details are not detected.
 - **Alert timing is fixed** at one hour per channel and rule, and the calibration flag (at least 5 reviews and a 20% disagreement rate) is set in code.
-
+- **Dashboard approvals are not personal.** Approve and reject buttons on the main dashboard use the organization API key, so they are recorded as "Dashboard (API key)". Named reviews happen in the Review queue, where each person signs in.
 ---
 
 ## Roadmap
