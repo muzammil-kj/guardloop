@@ -38,7 +38,8 @@ AI agents are often confidently wrong, and a team running several of them has no
 | **Assignments and deadlines** | Each escalation has an owner and a deadline from the organization's SLA. Overdue reviews alert the organization's channels once. |
 | **Audit log and exports** | Every review, assignment, membership, policy, budget, key and channel change is recorded and can be exported as CSV. |
 | **Kill switch** | An owner can switch one agent off instantly. Its reports return 403 and its permission check reports it as not allowed. |
-| **Quality gates** | 242 backend tests, 13 SDK tests, a frontend production build, and a Docker smoke test run on every push. Deploys wait for green checks. |
+| **Guardrail rules** | Owners define exact checks that run before the judge: forbidden or required patterns, length limits, required JSON keys, and loop detection. A rule escalates a decision or blocks the agent. |
+| **Quality gates** | 322 backend tests, 13 SDK tests, a frontend production build, and a Docker smoke test run on every push. Deploys wait for green checks. |
 
 ---
 
@@ -188,6 +189,10 @@ Every route below except `/health`, `POST /organizations`, and the two `/interna
 | POST | `/judge/run` | Review waiting events now (capped at 5) |
 | POST | `/internal/run-checks` | Scheduled: alert checks for all channels |
 | POST | `/internal/run-judge` | Scheduled: judge pass across all organizations |
+| GET | `/guardrails/rules` | List guardrail rules |
+| POST | `/guardrails/rules` | Create a rule (owner) |
+| PATCH | `/guardrails/rules/{rule_id}` | Turn a rule on or off (owner) |
+| DELETE | `/guardrails/rules/{rule_id}` | Delete a rule (owner) |
 
 ---
 
@@ -211,7 +216,7 @@ Every route below except `/health`, `POST /organizations`, and the two `/interna
 
 ## Testing and CI
 
-- **Backend:** 242 tests with mocked network calls. They cover auth, policy resolution, escalation rules, webhook validation, alert debounce, the judge's prompt construction, verdict parsing, the review loop, CORS, and the HTTP routes.
+- **Backend:** 322 tests with mocked network calls. They cover auth, policy resolution, escalation rules, webhook validation, alert debounce, the judge's prompt construction, verdict parsing, the review loop, CORS, and the HTTP routes.
 - **SDK:** 13 tests.
 - **Frontend:** a production build, which also type-checks every page.
 - **Docker:** the backend image is built and started, and `/health` must respond.
@@ -239,6 +244,7 @@ Deploys on Render wait for CI to pass. `main` is protected, so changes arrive th
 - **Masking is best-effort.** It catches common formats (emails, card numbers that pass the Luhn check, phone numbers, Pakistani CNIC, US SSN). Names, addresses and free-text personal details are not detected.
 - **Alert timing is fixed** at one hour per channel and rule, and the calibration flag (at least 5 reviews and a 20% disagreement rate) is set in code.
 - **Dashboard approvals are not personal.** Approve and reject buttons on the main dashboard use the organization API key, so they are recorded as "Dashboard (API key)". Named reviews happen in the Review queue, where each person signs in.
+- **Guardrail rules are pattern checks, not understanding.** Regex rules read only the first 4,000 characters of an output, and Python's regex engine has no timeout, so keep patterns simple. Loop detection compares masked inputs, so inputs that differ only in personal data count as the same.
 ---
 
 ## Roadmap
@@ -261,7 +267,7 @@ docker-compose.yml
 
 ## Screenshots
 
-To add once captured (save them in `docs/screenshots/`):
+Following screenshots are saved in ( `docs/screenshots/`):
 
 1. `dashboard-live.png`: the live dashboard with the Live badge and pending escalations
 2. `policy-settings.png`: the default threshold and an agent override
