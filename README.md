@@ -39,7 +39,8 @@ AI agents are often confidently wrong, and a team running several of them has no
 | **Audit log and exports** | Every review, assignment, membership, policy, budget, key and channel change is recorded and can be exported as CSV. |
 | **Kill switch** | An owner can switch one agent off instantly. Its reports return 403 and its permission check reports it as not allowed. |
 | **Guardrail rules** | Owners define exact checks that run before the judge: forbidden or required patterns, length limits, required JSON keys, and loop detection. A rule escalates a decision or blocks the agent. |
-| **Quality gates** | 322 backend tests, 13 SDK tests, a frontend production build, and a Docker smoke test run on every push. Deploys wait for green checks. |
+| **Interactive approvals** | Reviewers approve or reject from Slack or Discord buttons, and can approve with edits in the review queue. Only listed approvers can click, and every click is audited. |
+| **Quality gates** | 345 backend tests, 21 SDK tests, a frontend production build, and a Docker smoke test run on every push. Deploys wait for green checks. |
 
 ---
 
@@ -193,7 +194,10 @@ Every route below except `/health`, `POST /organizations`, and the two `/interna
 | POST | `/guardrails/rules` | Create a rule (owner) |
 | PATCH | `/guardrails/rules/{rule_id}` | Turn a rule on or off (owner) |
 | DELETE | `/guardrails/rules/{rule_id}` | Delete a rule (owner) |
-
+| GET | `/escalations/{escalation_id}/decision` | Decision status and edited output, for the SDK's wait_for_decision |
+| PUT | `/alert-channels/{channel_id}/approvers` | Set who may approve from chat for a channel (owner) |
+| POST | `/integrations/slack/interactions` | Slack button clicks (signed by Slack) |
+| POST | `/integrations/discord/interactions` | Discord button clicks (signed by Discord) |
 ---
 
 ## Security design
@@ -216,8 +220,8 @@ Every route below except `/health`, `POST /organizations`, and the two `/interna
 
 ## Testing and CI
 
-- **Backend:** 322 tests with mocked network calls. They cover auth, policy resolution, escalation rules, webhook validation, alert debounce, the judge's prompt construction, verdict parsing, the review loop, CORS, and the HTTP routes.
-- **SDK:** 13 tests.
+- **Backend:** 365 tests with mocked network calls. They cover auth, policy resolution, escalation rules, webhook validation, alert debounce, the judge's prompt construction, verdict parsing, the review loop, CORS, and the HTTP routes.
+- **SDK:** 21 tests.
 - **Frontend:** a production build, which also type-checks every page.
 - **Docker:** the backend image is built and started, and `/health` must respond.
 
@@ -245,6 +249,8 @@ Deploys on Render wait for CI to pass. `main` is protected, so changes arrive th
 - **Alert timing is fixed** at one hour per channel and rule, and the calibration flag (at least 5 reviews and a 20% disagreement rate) is set in code.
 - **Dashboard approvals are not personal.** Approve and reject buttons on the main dashboard use the organization API key, so they are recorded as "Dashboard (API key)". Named reviews happen in the Review queue, where each person signs in.
 - **Guardrail rules are pattern checks, not understanding.** Regex rules read only the first 4,000 characters of an output, and Python's regex engine has no timeout, so keep patterns simple. Loop detection compares masked inputs, so inputs that differ only in personal data count as the same.
+- **Dropped database connections are retried once, for reads and updates only.** Inserts are not retried, because a retry could duplicate a row. If an ingest fails with a 500, the agent should retry with the same `Idempotency-Key`, which is safe.
+- **Chat approvals are approve or reject only.** Approve with edits happens in the review queue or the API. Chat approval needs the Slack or Discord app set up and approvers listed on the channel. Discord buttons only work when the webhook was created by your Discord application.
 ---
 
 ## Roadmap

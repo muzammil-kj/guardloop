@@ -8,6 +8,7 @@ import {
   getMe,
   getPendingEscalations,
   resolveEscalation,
+  resolveWithEdits,
   type Escalation,
   type Me,
 } from "@/lib/reviewApi";
@@ -21,6 +22,8 @@ export default function ReviewQueuePage() {
   const [me, setMe] = useState<Me | null>(null);
   const [items, setItems] = useState<Escalation[]>([]);
   const [assignDrafts, setAssignDrafts] = useState<Record<number, string>>({});
+  const [editDrafts, setEditDrafts] = useState<Record<number, string>>({});
+  const [openEdit, setOpenEdit] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -56,6 +59,19 @@ export default function ReviewQueuePage() {
     }
   }
 
+  async function approveWithEdits(id: number) {
+    setError("");
+    const edited = (editDrafts[id] ?? "").trim();
+    try {
+      await resolveWithEdits(id, edited || null);
+      setOpenEdit(null);
+      setEditDrafts((prev) => ({ ...prev, [id]: "" }));
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the edited decision.");
+    }
+  }
+
   async function assign(id: number) {
     setError("");
     const email = (assignDrafts[id] ?? "").trim();
@@ -85,10 +101,7 @@ export default function ReviewQueuePage() {
             <Link href="/audit" className="text-sm text-slate-400 hover:text-slate-200 border border-slate-800 rounded-md px-3 py-1.5">
               Audit log
             </Link>
-          )}          
-          <Link href="/agents" className="text-sm text-slate-400 hover:text-slate-200 border border-slate-800 rounded-md px-3 py-1.5">
-            Agents
-          </Link>
+          )}
         </div>
       </header>
 
@@ -130,10 +143,40 @@ export default function ReviewQueuePage() {
                     Assign
                   </button>
                 </div>
+
+                {openEdit === item.id && (
+                  <div className="mb-3">
+                    <label className="block text-xs text-slate-400 mb-1.5">
+                      Corrected output (returned to the agent instead of the original)
+                    </label>
+                    <textarea
+                      rows={4}
+                      maxLength={5000}
+                      value={editDrafts[item.id] ?? ""}
+                      onChange={(e) => setEditDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      className="w-full rounded-md bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                    <div className="flex gap-2 mt-2">
+                      <button onClick={() => approveWithEdits(item.id)}
+                              className="text-xs bg-emerald-600 hover:bg-emerald-500 text-slate-950 rounded px-2.5 py-1">
+                        Approve with edits
+                      </button>
+                      <button onClick={() => setOpenEdit(null)}
+                              className="text-xs border border-slate-700 rounded px-2.5 py-1">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex gap-2">
                   <button onClick={() => decide(item.id, "approved")}
                           className="text-xs bg-emerald-600 hover:bg-emerald-500 text-slate-950 rounded px-2.5 py-1">
                     Approve
+                  </button>
+                  <button onClick={() => setOpenEdit(openEdit === item.id ? null : item.id)}
+                          className="text-xs border border-emerald-700 text-emerald-300 hover:border-emerald-500 rounded px-2.5 py-1">
+                    Approve with edits
                   </button>
                   <button onClick={() => decide(item.id, "rejected")}
                           className="text-xs bg-slate-700 hover:bg-slate-600 text-slate-100 rounded px-2.5 py-1">

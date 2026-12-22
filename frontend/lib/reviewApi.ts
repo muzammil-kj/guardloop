@@ -185,3 +185,11 @@ export const setStrictAudit = (enabled: boolean) =>
     method: "PUT",
     body: JSON.stringify({ enabled }),
   });
+
+  
+/** Approve with edits: the reviewer's corrected output is returned to the waiting agent. */
+export const resolveWithEdits = (id: number, editedOutput: string | null) =>
+  call(`/escalations/${id}/resolve`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "approved", resolved_by: "reviewer", edited_output: editedOutput }),
+  });

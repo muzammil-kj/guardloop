@@ -102,6 +102,7 @@ def process_event(supabase, org: dict, event: IngestEvent) -> dict:
         _pause_notice(supabase, organization_id, event.agent_name, event_id, budget)
         return {
             "event_id": event_id,
+            "escalation_id": None,
             "status": "blocked",
             "reason": (
                 f"Daily budget of ${budget['daily_budget_usd']:.2f} reached for this agent "
@@ -123,6 +124,7 @@ def process_event(supabase, org: dict, event: IngestEvent) -> dict:
                                  "blocked", pii_redacted, 0.0, judge_pending=False, input_hash=input_hash)
         return {
             "event_id": event_id,
+            "escalation_id": None,
             "status": "blocked",
             "reason": "; ".join(guard["reasons"]),
             "pii_redacted": pii_redacted,
@@ -158,14 +160,21 @@ def process_event(supabase, org: dict, event: IngestEvent) -> dict:
     event_id = _insert_event(supabase, organization_id, event, input_text, output_text,
                              status, pii_redacted, event.cost_usd, judge_pending, input_hash=input_hash)
 
+    escalation_id = None
     if escalate:
-        supabase.table("escalations").insert({
+        escalation_id = supabase.table("escalations").insert({
             "organization_id": organization_id,
             "event_id": event_id,
             "reason": reason,
             "status": "pending",
-        }).execute()
+        }).execute().data[0]["id"]
 
     _record_cost(supabase, organization_id, event.agent_name, event.cost_usd)
 
-    return {"event_id": event_id, "status": status, "reason": reason, "pii_redacted": pii_redacted}
+    return {
+        "event_id": event_id,
+        "escalation_id": escalation_id,
+        "status": status,
+        "reason": reason,
+        "pii_redacted": pii_redacted,
+    }
