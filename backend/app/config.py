@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     # Supabase publishable (anon) key. Public by design. Used to verify reviewer sign-in tokens.
     supabase_publishable_key: str = ""
 
+    
+    # Phase 13: signing secrets for interactive Slack and Discord buttons. Optional.
+    slack_signing_secret: str = ""
+    discord_public_key: str = ""
+
     # Phase 5, the LLM judge. Optional: with no key the judge simply stays
     # unavailable ("not configured") and nothing else is affected.
     gemini_api_key: str = ""

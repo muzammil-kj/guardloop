@@ -15,6 +15,7 @@ class IngestResult:
     status: str            # "approved" | "escalated" | "blocked"
     reason: Optional[str]
     pii_redacted: bool = False
+    escalation_id: Optional[int] = None
 
     @property
     def approved(self) -> bool:
@@ -149,6 +150,7 @@ class GuardloopClient:
             status=data["status"],
             reason=data.get("reason"),
             pii_redacted=bool(data.get("pii_redacted", False)),
+            escalation_id=data.get("escalation_id"),            
         )
 
     def can_act(self, agent_name: str) -> Permission:
